@@ -1,0 +1,6 @@
+{
+  "name": "Janu AI Studio",
+  "description": "AI-powered creative studio in Urdu and English for posters, logos, banners, video ads, and social media content.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

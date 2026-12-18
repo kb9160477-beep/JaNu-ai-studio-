@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, language preference, daily quota limit, and account status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "ur"],
+          "description": "Preferred UI language code."
+        },
+        "dailyLimit": {
+          "type": "integer",
+          "description": "Maximum AI generations allowed per day."
+        },
+        "generationsToday": {
+          "type": "integer",
+          "description": "Number of AI generations performed on lastUsageDate."
+        },
+        "lastUsageDate": {
+          "type": "string",
+          "description": "UTC/local date key YYYY-MM-DD for daily quota tracking."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "User role."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether the user is blocked by an admin from AI generation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "preferredLanguage",
+        "dailyLimit",
+        "generationsToday",
+        "lastUsageDate",
+        "role",
+        "blocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CreationItem": {
+      "title": "CreationItem",
+      "description": "Metadata for an AI-generated poster, logo, banner, video ad, or social copy saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Editable title of the creation."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["POSTER", "LOGO", "BANNER", "VIDEO", "SOCIAL"],
+          "description": "Studio tool category."
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Business or brand name."
+        },
+        "description": {
+          "type": "string",
+          "description": "User prompt or brief."
+        },
+        "promptUsed": {
+          "type": "string",
+          "description": "Expanded prompt sent to the AI model."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ur", "bilingual"],
+          "description": "Content language."
+        },
+        "aspectRatio": {
+          "type": "string",
+          "description": "Aspect ratio or format preset."
+        },
+        "localFileName": {
+          "type": "string",
+          "description": "Local file name inside app storage for image or MP4 media."
+        },
+        "textContent": {
+          "type": "string",
+          "description": "Generated ad copy, hashtags, or storyboard script."
+        },
+        "hasMedia": {
+          "type": "boolean",
+          "description": "Whether an image or video file accompanies this creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "businessName",
+        "description",
+        "promptUsed",
+        "language",
+        "aspectRatio",
+        "localFileName",
+        "textContent",
+        "hasMedia",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiUsageLog": {
+      "title": "ApiUsageLog",
+      "description": "Telemetry log of AI generation calls and errors for admin monitoring.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of user who invoked AI generation."
+        },
+        "userEmail": {
+          "type": "string",
+          "description": "Email of user for admin diagnostics."
+        },
+        "featureType": {
+          "type": "string",
+          "enum": ["POSTER", "LOGO", "BANNER", "VIDEO", "SOCIAL"],
+          "description": "Studio generator category."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "Gemini model used."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "ERROR"],
+          "description": "Outcome of the AI call."
+        },
+        "errorMessage": {
+          "type": "string",
+          "description": "Error message if status is ERROR."
+        },
+        "latencyMs": {
+          "type": "integer",
+          "description": "Execution duration in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "featureType",
+        "modelName",
+        "status",
+        "errorMessage",
+        "latencyMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user profile and quota record."
+    },
+    "/users/{userId}/creations/{creationId}": {
+      "schema": {
+        "$ref": "#/entities/CreationItem"
+      },
+      "description": "User-owned saved studio creations."
+    },
+    "/api_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/ApiUsageLog"
+      },
+      "description": "AI API usage and error monitoring logs."
+    }
+  }
+}

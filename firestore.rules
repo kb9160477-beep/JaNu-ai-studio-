@@ -1,0 +1,185 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'kb9160477@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.preferredLanguage in ['en', 'ur'] &&
+             data.dailyLimit is int && data.dailyLimit >= 1 && data.dailyLimit <= 500 &&
+             data.generationsToday is int && data.generationsToday >= 0 && data.generationsToday <= 1000 &&
+             data.lastUsageDate is string && data.lastUsageDate.size() == 10 &&
+             data.role in ['user', 'admin'] &&
+             data.blocked is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCreationItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category in ['POSTER', 'LOGO', 'BANNER', 'VIDEO', 'SOCIAL'] &&
+             data.businessName is string && data.businessName.size() <= 120 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.promptUsed is string && data.promptUsed.size() <= 3000 &&
+             data.language in ['en', 'ur', 'bilingual'] &&
+             data.aspectRatio is string && data.aspectRatio.size() <= 20 &&
+             data.localFileName is string && data.localFileName.size() <= 200 &&
+             data.textContent is string && data.textContent.size() <= 12000 &&
+             data.hasMedia is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidApiUsageLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 120 &&
+             data.featureType in ['POSTER', 'LOGO', 'BANNER', 'VIDEO', 'SOCIAL'] &&
+             data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80 &&
+             data.status in ['SUCCESS', 'ERROR'] &&
+             data.errorMessage is string && data.errorMessage.size() <= 500 &&
+             data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 300000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 3. Admins Lookup (read-only for owner/admin; managed out-of-band)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // 4. User Profiles & Quota Management
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'user' &&
+                       incoming().blocked == false &&
+                       incoming().dailyLimit == 25 &&
+                       incoming().generationsToday == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'preferredLanguage',
+                         'dailyLimit', 'generationsToday', 'lastUsageDate',
+                         'role', 'blocked', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'preferredLanguage',
+                         'dailyLimit', 'generationsToday', 'lastUsageDate',
+                         'role', 'blocked', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'dailyLimit', 'blocked', 'role', 'generationsToday', 'lastUsageDate', 'updatedAt'
+                          ])) ||
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'preferredLanguage', 'generationsToday', 'lastUsageDate', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // 5. Per-User Saved Creations Subcollection
+      match /creations/{creationId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(creationId) &&
+                      (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) &&
+                       (request.auth.uid == userId || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(creationId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'businessName', 'description',
+                           'promptUsed', 'language', 'aspectRatio', 'localFileName',
+                           'textContent', 'hasMedia', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'category', 'businessName', 'description',
+                           'promptUsed', 'language', 'aspectRatio', 'localFileName',
+                           'textContent', 'hasMedia', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCreationItem(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(creationId) &&
+                         isValidCreationItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (request.auth.uid == userId || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(creationId) &&
+                         (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    // 6. API Usage & Error Telemetry Logs
+    match /api_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'userEmail', 'featureType', 'modelName',
+                         'status', 'errorMessage', 'latencyMs', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'featureType', 'modelName',
+                         'status', 'errorMessage', 'latencyMs', 'createdAt'
+                       ]) &&
+                       isValidApiUsageLog(incoming());
+
+      allow update, delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}
