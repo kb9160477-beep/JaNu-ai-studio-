@@ -2,12 +2,13 @@ name: Build Janu AI Studio APK
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,6 +19,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Decode debug keystore
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -27,8 +37,19 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
 
+      - name: Copy APK with friendly filename
+        run: cp app/build/outputs/apk/debug/app-debug.apk Janu-AI-Studio.apk
+
       - name: Upload Downloadable APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: janu-ai-studio-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Janu-AI-Studio.apk
+
+      - name: Publish Direct APK to GitHub Release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest-apk >/dev/null 2>&1 || gh release create latest-apk --title "Janu AI Studio APK" --notes "Direct installable Android APK (Android 7.0+ / Android 10+ compatible)"
+          gh release upload latest-apk Janu-AI-Studio.apk --clobber
